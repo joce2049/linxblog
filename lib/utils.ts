@@ -25,50 +25,54 @@ export function generateSlug(text: string): string {
     .substring(0, 100) // 限制长度，避免URL过长
 }
 
+type ContentSlugPrefix = 'article' | 'resource'
+
+function getContentSlug(title: string, id: string, prefix: ContentSlugPrefix): string {
+  if (!id) return 'unknown'
+
+  const slug = generateSlug(title)
+
+  if (slug.length < 3) return id
+  return /^\d+$/.test(slug) ? `${prefix}-${slug}` : slug
+}
+
 /**
  * 根据文章标题和ID生成文章URL
  */
 export function generateArticleUrl(title: string, id: string): string {
-  if (!title || !id) {
-    return `/articles/${id || 'unknown'}`
-  }
-
-  const slug = generateSlug(title)
-
-  // 如果slug为空或太短，使用ID
-  if (!slug || slug.length < 3) {
-    return `/articles/${id}`
-  }
-
-  // 如果slug只包含数字，添加前缀避免与ID混淆
-  if (/^\d+$/.test(slug)) {
-    return `/articles/article-${slug}`
-  }
-
-  return `/articles/${slug}`
+  return `/articles/${getContentSlug(title, id, 'article')}`
 }
 
 /**
- * 根据学习资源标题和ID生成资源URL（slug 规则与文章一致，仅前缀为 /resources）
+ * 根据学习资源标题和ID生成资源URL
  */
 export function generateResourceUrl(title: string, id: string): string {
-  if (!title || !id) {
-    return `/resources/${id || 'unknown'}`
+  return `/resources/${getContentSlug(title, id, 'resource')}`
+}
+
+/**
+ * 匹配 Next.js 已解码的路径参数，并兼容 UUID 和旧标题链接。
+ */
+export function findContentBySlug<T extends { id: string; title: string }>(
+  entries: readonly T[],
+  slug: string,
+  prefix: ContentSlugPrefix,
+): T | undefined {
+  if (/^([a-f0-9]{32}|[a-f0-9-]{36})$/i.test(slug)) {
+    const compactSlug = slug.replace(/-/g, '').toLowerCase()
+    const idMatch = entries.find(({ id }) => id.replace(/-/g, '').toLowerCase() === compactSlug)
+    if (idMatch) return idMatch
   }
 
-  const slug = generateSlug(title)
+  const generatedMatch = entries.find(({ id, title }) => getContentSlug(title, id, prefix) === slug)
+  if (generatedMatch) return generatedMatch
 
-  // 如果slug为空或太短，使用ID
-  if (!slug || slug.length < 3) {
-    return `/resources/${id}`
-  }
+  const exactTitleMatch = entries.find(({ title }) => title === slug)
+  if (exactTitleMatch) return exactTitleMatch
 
-  // 如果slug只包含数字，添加前缀避免与ID混淆
-  if (/^\d+$/.test(slug)) {
-    return `/resources/resource-${slug}`
-  }
-
-  return `/resources/${slug}`
+  const normalizeTitle = (value: string) => value.replace(/[^a-z0-9\u4e00-\u9fa5]/gi, '').toLowerCase()
+  const cleanSlug = normalizeTitle(slug)
+  return entries.find(({ title }) => normalizeTitle(title) === cleanSlug)
 }
 
 /**
@@ -331,6 +335,10 @@ export function getUrlParam(name: string): string | null {
   if (typeof window === 'undefined') return null
   const urlParams = new URLSearchParams(window.location.search)
   return urlParams.get(name)
+}
+
+export function firstSearchParam(value: string | string[] | undefined): string | undefined {
+  return Array.isArray(value) ? value[0] : value
 }
 
 /**

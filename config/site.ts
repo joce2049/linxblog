@@ -3,11 +3,13 @@
  * 所有需要用户配置的信息都集中在这里
  */
 
+const brandLogo = "/android-chrome-512x512.png"
+
 export const siteConfig = {
   // ==================== 品牌配置 ====================
   brand: {
     name: "LinX 后期工坊",
-    logo: "/logo.png",
+    logo: brandLogo,
     favicon: "/favicon.ico",
     // 品牌色彩 — 午夜青蓝 + 冷银
     colors: {
@@ -24,7 +26,7 @@ export const siteConfig = {
   name: "LinX 后期工坊",
   description: "基于 Notion 数据库构建的知识分享平台，专注于优质内容收集与传播",
   // 网站域名 - 请修改为你的实际域名（用于 SEO、sitemap、OpenGraph 等）
-  url: "https://www.lindx.top",
+  url: "https://www.movpeek.com",
 
   // ==================== SEO 配置 ====================
   seo: {
@@ -47,9 +49,9 @@ export const siteConfig = {
       locale: "zh_CN",
       // OpenGraph 图片
       ogImage: {
-        url: "/og-image.jpg",
-        width: 1200,
-        height: 630,
+        url: brandLogo,
+        width: 512,
+        height: 512,
         alt: "LinX 后期工坊"
       }
     },
@@ -148,7 +150,7 @@ export const siteConfig = {
     home: {
       // Hero 区域文本
       title: "LinX 后期工坊",
-      subtitle: "域名更新了：www.lindx.top，快收藏起来！",
+      subtitle: "域名更新了：www.movpeek.com，快收藏起来！",
       disclaimer: {
         line1: "声明：分享资源仅供用户交流学习与研究使用，版权归属原版权方所有",
         line2: "若无意中侵犯到您的版权利益，请联系我，第一时间给予处理！"
@@ -158,7 +160,7 @@ export const siteConfig = {
         {
           id: "domain-update",
           title: "域名已更新",
-          message: "新域名 www.lindx.top 已上线，快收藏起来！",
+          message: "新域名 www.movpeek.com 已上线，快收藏起来！",
           type: "info",
           icon: "Megaphone",
           link: null,

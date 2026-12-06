@@ -30,7 +30,7 @@ export default function ArticleActions({ title, description, url }: ArticleActio
       </Button>
       <div className="flex space-x-2">
         <ShareButton title={title} description={description} />
-        <DownloadButton url={url} size="lg" />
+        {url && <DownloadButton url={url} size="lg" />}
       </div>
     </div>
   )

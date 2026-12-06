@@ -1,7 +1,23 @@
-interface StructuredDataProps {
-  type: 'article' | 'website' | 'breadcrumb' | 'organization'
-  data: any
+import { siteConfig } from '@/config/site'
+
+interface ArticleData {
+  title: string
+  description?: string
+  image?: string
+  author?: string
+  publishedTime: string
+  modifiedTime?: string
+  url: string
+  category?: string
+  tags?: string[]
+  keywords?: string
 }
+
+type StructuredDataProps =
+  | { type: 'article'; data: ArticleData }
+  | { type: 'website'; data: { name?: string; description?: string; url?: string } }
+  | { type: 'breadcrumb'; data: { items: { name: string; url: string }[] } }
+  | { type: 'organization'; data?: unknown }
 
 /**
  * 直接输出 schema.org JSON-LD script 节点。
@@ -9,21 +25,21 @@ interface StructuredDataProps {
  * 多个实例并存时各自渲染独立 <script>，不会互相覆盖。
  */
 export default function StructuredData({ type, data }: StructuredDataProps) {
-  let jsonLd: Record<string, any> = {}
+  let jsonLd: Record<string, unknown> = {}
 
   switch (type) {
     case 'website':
       jsonLd = {
         '@context': 'https://schema.org',
         '@type': 'WebSite',
-        name: data.name || 'LinX 后期工坊',
-        description: data.description || '基于 Notion 数据库构建的知识分享平台',
-        url: data.url || 'https://your-domain.com',
+        name: data.name || siteConfig.name,
+        description: data.description || siteConfig.description,
+        url: data.url || siteConfig.url,
         potentialAction: {
           '@type': 'SearchAction',
           target: {
             '@type': 'EntryPoint',
-            urlTemplate: 'https://your-domain.com/search?q={search_term_string}',
+            urlTemplate: `${siteConfig.url}/search?q={search_term_string}`,
           },
           'query-input': 'required name=search_term_string',
         },
@@ -36,24 +52,24 @@ export default function StructuredData({ type, data }: StructuredDataProps) {
         '@type': 'Article',
         headline: data.title,
         description: data.description,
-        image: data.image,
+        image: new URL(data.image || siteConfig.seo.metadata.ogImage.url, siteConfig.url).href,
         author: {
           '@type': 'Person',
-          name: data.author || 'LinX Team',
+          name: data.author || siteConfig.seo.metadata.author,
         },
         publisher: {
           '@type': 'Organization',
-          name: 'LinX',
+          name: siteConfig.brand.name,
           logo: {
             '@type': 'ImageObject',
-            url: 'https://your-domain.com/logo.png',
+            url: new URL(siteConfig.brand.logo, siteConfig.url).href,
           },
         },
         datePublished: data.publishedTime,
         dateModified: data.modifiedTime || data.publishedTime,
         mainEntityOfPage: {
           '@type': 'WebPage',
-          '@id': data.url,
+          '@id': new URL(data.url, siteConfig.url).href,
         },
         articleSection: data.category,
         keywords: data.tags?.join(', ') || data.keywords,
@@ -64,7 +80,7 @@ export default function StructuredData({ type, data }: StructuredDataProps) {
       jsonLd = {
         '@context': 'https://schema.org',
         '@type': 'BreadcrumbList',
-        itemListElement: data.items.map((item: any, index: number) => ({
+        itemListElement: data.items.map((item, index) => ({
           '@type': 'ListItem',
           position: index + 1,
           name: item.name,
@@ -77,10 +93,10 @@ export default function StructuredData({ type, data }: StructuredDataProps) {
       jsonLd = {
         '@context': 'https://schema.org',
         '@type': 'Organization',
-        name: 'LinX',
-        url: 'https://your-domain.com',
-        logo: 'https://your-domain.com/logo.png',
-        description: '基于 Notion 数据库构建的知识分享平台',
+        name: siteConfig.brand.name,
+        url: siteConfig.url,
+        logo: new URL(siteConfig.brand.logo, siteConfig.url).href,
+        description: siteConfig.description,
         sameAs: ['https://github.com/linx', 'https://twitter.com/linx'],
       }
       break
@@ -89,7 +105,7 @@ export default function StructuredData({ type, data }: StructuredDataProps) {
   return (
     <script
       type="application/ld+json"
-      dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+      dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, '\\u003c') }}
     />
   )
 }

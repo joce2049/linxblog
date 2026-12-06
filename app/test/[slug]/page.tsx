@@ -7,20 +7,25 @@ export const dynamic = 'force-dynamic'
 export const revalidate = 0
 
 interface TestPageProps {
-    params: {
+    params: Promise<{
         slug: string
-    }
+    }>
 }
 
 export default async function TestPage({ params }: TestPageProps) {
+    if (process.env.NODE_ENV !== 'development') {
+        notFound()
+    }
+
+    const { slug } = await params
     const rawArticles = await getDatabase()
     const articles = rawArticles as any[]
 
     // 查找文章
-    const decodedSlug = decodeURIComponent(params.slug)
+    const decodedSlug = decodeURIComponent(slug)
     const article = articles.find((p) => {
-        if (params.slug.match(/^[a-f0-9]{32}|[a-f0-9-]{36}$/i)) {
-            return p.id.replace(/-/g, "") === params.slug.replace(/-/g, "")
+        if (slug.match(/^[a-f0-9]{32}|[a-f0-9-]{36}$/i)) {
+            return p.id.replace(/-/g, "") === slug.replace(/-/g, "")
         }
         if (p.title === decodedSlug) return true
         const cleanSlug = decodedSlug.replace(/[^a-z0-9\u4e00-\u9fa5]/gi, '').toLowerCase()
@@ -156,7 +161,7 @@ export default async function TestPage({ params }: TestPageProps) {
                 {/* 返回按钮 */}
                 <div className="mt-8 text-center">
                     <a
-                        href={`/articles/${params.slug}`}
+                        href={`/articles/${slug}`}
                         className="inline-block bg-primary text-white px-6 py-3 rounded-lg hover:bg-primary/90 transition-colors"
                     >
                         ← 返回正常文章页面

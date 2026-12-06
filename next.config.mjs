@@ -1,10 +1,10 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
-  eslint: {
-    ignoreDuringBuilds: true,
-  },
-  typescript: {
-    ignoreBuildErrors: true,
+  async rewrites() {
+    if (process.env.NODE_ENV === 'development') return []
+
+    // 在路由匹配前返回静态 404，避免加载界面把调试页响应提前发成 200。
+    return { beforeFiles: [{ source: '/test/:path*', destination: '/404' }] }
   },
   images: {
     unoptimized: true, // 禁用图片优化，避免消耗 Vercel 额度

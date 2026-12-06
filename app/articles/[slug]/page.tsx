@@ -11,17 +11,16 @@ import UnifiedImage from "@/components/UnifiedImage"
 import { coverSrc } from "@/lib/media-url"
 import ConfigurableNavigation from "@/components/ConfigurableNavigation"
 import StructuredData from "@/components/StructuredData"
-import { generateArticleUrl } from "@/lib/utils"
-import nextDynamic from 'next/dynamic'
+import { findContentBySlug, generateArticleUrl } from "@/lib/utils"
+import { siteConfig } from "@/config/site"
+import { ArticleHeaderStats, ArticleLikeActions, ArticleStatsDisplay } from '@/components/LazyArticleStats'
 
-// 动态导入非关键组件
-const ArticleLikeActions = nextDynamic(() => import('@/components/ArticleLikeActions'), { ssr: false })
-const ArticleHeaderStats = nextDynamic(() => import('@/components/ArticleHeaderStats'), { ssr: false })
-const ArticleStatsDisplay = nextDynamic(() => import('@/components/ArticleStatsDisplay'), { ssr: false })
+// 首次访问时生成详情页，媒体签名由 /api/media 按需刷新。
+export const revalidate = 300
 
-// 强制动态渲染，确保每次请求都获取最新的 Notion 图片 URL
-export const dynamic = 'force-dynamic'
-export const revalidate = 0
+export function generateStaticParams() {
+  return []
+}
 
 interface Article {
   id: string
@@ -35,70 +34,57 @@ interface Article {
   likes: number
   comments: number
   date: string
+  lastEditedTime?: string
   url: string
   status: string
   content?: string
 }
 
-interface NotionContentResult {
-  htmlContent: string
-  blocks: any[]
-  hasContent: boolean
-  blockCount: number
-  typeDistribution: Record<string, number>
-  error?: string
-}
-
 interface ArticlePageProps {
-  params: {
+  params: Promise<{
     slug: string
-  }
-}
-
-// 通过 slug 查找文章：UUID/32hex → 精确标题 → 清理后标题
-function findArticleBySlug(articles: Article[], slug: string): Article | undefined {
-  const decoded = decodeURIComponent(slug)
-  return articles.find((p) => {
-    if (slug.match(/^([a-f0-9]{32}|[a-f0-9-]{36})$/i)) {
-      return p.id.replace(/-/g, '') === slug.replace(/-/g, '')
-    }
-    if (p.title === decoded) return true
-    const re = /[^a-z0-9\u4e00-\u9fa5]/gi
-    const cleanSlug = decoded.replace(re, '').toLowerCase()
-    const cleanTitle = p.title.replace(re, '').toLowerCase()
-    return cleanSlug === cleanTitle
-  })
+  }>
 }
 
 export async function generateMetadata({ params }: ArticlePageProps): Promise<Metadata> {
-  const articles = (await getDatabase()) as unknown as Article[]
-  const article = findArticleBySlug(articles, params.slug)
+  const { slug } = await params
+  const articles = (await getDatabase({ allowFallback: false })) as unknown as Article[]
+  const article = findContentBySlug(articles, slug, 'article')
   if (!article) return {}
 
-  const ogImages = article.image ? [{ url: article.image }] : undefined
+  const path = generateArticleUrl(article.title, article.id)
+  const cover = coverSrc(article.image, article.id, article.lastEditedTime)
+  const image = cover
+    ? { url: new URL(cover, siteConfig.url).href }
+    : siteConfig.seo.metadata.ogImage
+
   return {
     title: article.title,
     description: article.description,
     keywords: article.tags,
+    alternates: { canonical: path },
     openGraph: {
       title: article.title,
       description: article.description,
       type: 'article',
-      images: ogImages,
+      url: path,
+      images: [image],
       publishedTime: article.date,
+      modifiedTime: article.lastEditedTime,
     },
     twitter: {
       card: 'summary_large_image',
       title: article.title,
       description: article.description,
-      images: article.image ? [article.image] : undefined,
+      images: [image.url],
     },
   }
 }
 
 export default async function ArticlePage({ params }: ArticlePageProps) {
+  const { slug } = await params
   const [rawArticles, rawCategories] = await Promise.all([
-    getDatabase(),
+    getDatabase({ allowFallback: false }),
     getCategories()
   ])
 
@@ -106,15 +92,17 @@ export default async function ArticlePage({ params }: ArticlePageProps) {
   const articles = rawArticles as unknown as Article[]
   const categories = rawCategories || []
 
-  const article = findArticleBySlug(articles, params.slug)
+  const article = findContentBySlug(articles, slug, 'article')
 
   if (!article) {
     notFound()
   }
 
-  // 获取文章内容 - 始终从 Notion blocks 获取
-  const contentResult = await getFullPageContent(article.id) as NotionContentResult
-  const htmlContent = contentResult.htmlContent || ''
+  // 模拟文章使用数字 ID；真实 Notion 正文必须完整读取才可写入 ISR。
+  const htmlContent = /^\d+$/.test(article.id)
+    ? ''
+    : (await getFullPageContent(article.id, { throwOnError: true })).htmlContent
+  const cover = coverSrc(article.image, article.id, article.lastEditedTime)
 
   // 获取相关推荐文章（同分类或同标签）
   const relatedArticles = articles
@@ -127,28 +115,17 @@ export default async function ArticlePage({ params }: ArticlePageProps) {
 
   return (
     <>
-<StructuredData
+      <StructuredData
         type="article"
         data={{
-          "@context": "https://schema.org",
-          "@type": "Article",
-          "headline": article.title,
-          "description": article.description,
-          "image": article.image || undefined,
-          "author": {
-            "@type": "Person",
-            "name": "LinX Team"
-          },
-          "publisher": {
-            "@type": "Organization",
-            "name": "LinX Team",
-            "logo": {
-              "@type": "ImageObject",
-              "url": "/placeholder-logo.svg"
-            }
-          },
-          "datePublished": article.date,
-          "dateModified": article.date
+          title: article.title,
+          description: article.description,
+          image: cover,
+          publishedTime: article.date,
+          modifiedTime: article.lastEditedTime,
+          url: generateArticleUrl(article.title, article.id),
+          category: article.category,
+          tags: article.tags,
         }}
       />
 
@@ -162,7 +139,7 @@ export default async function ArticlePage({ params }: ArticlePageProps) {
             {/* 高斯模糊背景层 */}
             <div className="absolute inset-0">
               <UnifiedImage
-                src={coverSrc(article.image, article.id, article.lastEditedTime)}
+                src={cover}
                 alt=""
                 className="w-full h-full object-cover"
                 style={{ filter: 'blur(10px)' }}
@@ -329,15 +306,15 @@ export default async function ArticlePage({ params }: ArticlePageProps) {
                 [&_ul]:my-6
                 [&_ol]:my-6
               "
-              dangerouslySetInnerHTML={{
-                __html: htmlContent || `
-                  <div class="text-center py-16 text-muted-foreground">
-                    <p class="text-xl mb-3 font-medium">📝 暂无文章内容</p>
-                    <p class="text-base">${article.description || '该文章还没有添加内容'}</p>
-                  </div>
-                `
-              }}
-            />
+              dangerouslySetInnerHTML={htmlContent ? { __html: htmlContent } : undefined}
+            >
+              {htmlContent ? null : (
+                <div className="text-center py-16 text-muted-foreground">
+                  <p className="text-xl mb-3 font-medium">📝 暂无文章内容</p>
+                  <p className="text-base">{article.description || '该文章还没有添加内容'}</p>
+                </div>
+              )}
+            </div>
 
             {/* 文章底部操作栏 */}
             <div className="mt-12 pt-8">
@@ -354,7 +331,7 @@ export default async function ArticlePage({ params }: ArticlePageProps) {
                   <Link
                     key={relatedArticle.id}
                     href={generateArticleUrl(relatedArticle.title, relatedArticle.id)}
-                    prefetch={true}
+                    prefetch={false}
                   >
                     <Card className="bg-card border border-border card-hover transition-all duration-200 cursor-pointer overflow-hidden group rounded-xl h-full">
                       {relatedArticle.image && (

@@ -49,7 +49,7 @@
 ```typescript
 brand: {
   name: "LinX 后期工坊",           // 品牌名称
-  logo: "/logo.png",              // Logo 路径
+  logo: "/android-chrome-512x512.png", // Logo 路径
   favicon: "/favicon.ico",        // 网站图标
   colors: {
     primary: "#3B82F6",          // 主色调
@@ -74,7 +74,7 @@ const brandName = siteConfig.brand.name
 ```typescript
 name: "LinX 后期工坊",           // 网站名称
 description: "...",              // 网站描述
-url: "https://lindx.top"          // 网站域名（重要！）
+url: "https://www.movpeek.com"    // 网站域名（重要！）
 ```
 
 ⚠️ **重要**：`url` 配置会影响：
@@ -100,9 +100,9 @@ seo: {
     siteName: "LinX 后期工坊",
     locale: "zh_CN",
     ogImage: {                            // OpenGraph 图片
-      url: "/og-image.jpg",
-      width: 1200,
-      height: 630,
+      url: "/android-chrome-512x512.png",
+      width: 512,
+      height: 512,
       alt: "LinX 后期工坊"
     }
   },

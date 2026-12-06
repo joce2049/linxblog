@@ -10,17 +10,16 @@ import UnifiedImage from "@/components/UnifiedImage"
 import { coverSrc } from "@/lib/media-url"
 import ConfigurableNavigation from "@/components/ConfigurableNavigation"
 import StructuredData from "@/components/StructuredData"
-import { generateResourceUrl } from "@/lib/utils"
-import nextDynamic from 'next/dynamic'
+import { findContentBySlug, generateResourceUrl } from "@/lib/utils"
+import { siteConfig } from "@/config/site"
+import { ArticleHeaderStats, ArticleLikeActions, ArticleStatsDisplay } from '@/components/LazyArticleStats'
 
-// 动态导入非关键组件
-const ArticleLikeActions = nextDynamic(() => import('@/components/ArticleLikeActions'), { ssr: false })
-const ArticleHeaderStats = nextDynamic(() => import('@/components/ArticleHeaderStats'), { ssr: false })
-const ArticleStatsDisplay = nextDynamic(() => import('@/components/ArticleStatsDisplay'), { ssr: false })
+// 首次访问时生成详情页，媒体签名由 /api/media 按需刷新。
+export const revalidate = 300
 
-// 强制动态渲染，确保每次请求都获取最新的 Notion 图片 URL
-export const dynamic = 'force-dynamic'
-export const revalidate = 0
+export function generateStaticParams() {
+  return []
+}
 
 interface Resource {
   id: string
@@ -34,86 +33,72 @@ interface Resource {
   likes: number
   comments: number
   date: string
+  lastEditedTime?: string
   url: string
   status: string
   content?: string
   extractCode?: string
 }
 
-interface NotionContentResult {
-  htmlContent: string
-  blocks: any[]
-  hasContent: boolean
-  blockCount: number
-  typeDistribution: Record<string, number>
-  error?: string
-}
-
 interface ResourcePageProps {
-  params: {
+  params: Promise<{
     slug: string
-  }
-}
-
-// 通过 slug 查找资源：UUID/32hex → 精确标题 → 清理后标题（与文章查找逻辑一致）
-function findResourceBySlug(resources: Resource[], slug: string): Resource | undefined {
-  const decoded = decodeURIComponent(slug)
-  return resources.find((p) => {
-    if (slug.match(/^([a-f0-9]{32}|[a-f0-9-]{36})$/i)) {
-      return p.id.replace(/-/g, '') === slug.replace(/-/g, '')
-    }
-    if (p.title === decoded) return true
-    const re = /[^a-z0-9一-龥]/gi
-    const cleanSlug = decoded.replace(re, '').toLowerCase()
-    const cleanTitle = p.title.replace(re, '').toLowerCase()
-    return cleanSlug === cleanTitle
-  })
+  }>
 }
 
 export async function generateMetadata({ params }: ResourcePageProps): Promise<Metadata> {
-  const resources = (await getResourcesDatabase()) as unknown as Resource[]
-  const resource = findResourceBySlug(resources, params.slug)
+  const { slug } = await params
+  const resources = (await getResourcesDatabase({ allowFallback: false })) as unknown as Resource[]
+  const resource = findContentBySlug(resources, slug, 'resource')
   if (!resource) return {}
 
-  const ogImages = resource.image ? [{ url: resource.image }] : undefined
+  const path = generateResourceUrl(resource.title, resource.id)
+  const cover = coverSrc(resource.image, resource.id, resource.lastEditedTime)
+  const image = cover
+    ? { url: new URL(cover, siteConfig.url).href }
+    : siteConfig.seo.metadata.ogImage
+
   return {
     title: resource.title,
     description: resource.description,
     keywords: resource.tags,
+    alternates: { canonical: path },
     openGraph: {
       title: resource.title,
       description: resource.description,
       type: 'article',
-      images: ogImages,
+      url: path,
+      images: [image],
       publishedTime: resource.date,
+      modifiedTime: resource.lastEditedTime,
     },
     twitter: {
       card: 'summary_large_image',
       title: resource.title,
       description: resource.description,
-      images: resource.image ? [resource.image] : undefined,
+      images: [image.url],
     },
   }
 }
 
 export default async function ResourcePage({ params }: ResourcePageProps) {
+  const { slug } = await params
   const [rawResources, rawCategories] = await Promise.all([
-    getResourcesDatabase(),
+    getResourcesDatabase({ allowFallback: false }),
     getResourcesCategories()
   ])
 
   const resources = rawResources as unknown as Resource[]
   const categories = rawCategories || []
 
-  const resource = findResourceBySlug(resources, params.slug)
+  const resource = findContentBySlug(resources, slug, 'resource')
 
   if (!resource) {
     notFound()
   }
 
-  // 获取资源详情内容 - 始终从 Notion blocks 获取（getFullPageContent 按 page id 工作，与文章共用）
-  const contentResult = await getFullPageContent(resource.id) as NotionContentResult
-  const htmlContent = contentResult.htmlContent || ''
+  const { htmlContent } = await getFullPageContent(resource.id, { throwOnError: true })
+  const cover = coverSrc(resource.image, resource.id, resource.lastEditedTime)
 
   // 获取相关推荐（同分类或同标签，仅在学习资源库内查找）
   const relatedResources = resources
@@ -129,25 +114,14 @@ export default async function ResourcePage({ params }: ResourcePageProps) {
       <StructuredData
         type="article"
         data={{
-          "@context": "https://schema.org",
-          "@type": "Article",
-          "headline": resource.title,
-          "description": resource.description,
-          "image": resource.image || undefined,
-          "author": {
-            "@type": "Person",
-            "name": "LinX Team"
-          },
-          "publisher": {
-            "@type": "Organization",
-            "name": "LinX Team",
-            "logo": {
-              "@type": "ImageObject",
-              "url": "/placeholder-logo.svg"
-            }
-          },
-          "datePublished": resource.date,
-          "dateModified": resource.date
+          title: resource.title,
+          description: resource.description,
+          image: cover,
+          publishedTime: resource.date,
+          modifiedTime: resource.lastEditedTime,
+          url: generateResourceUrl(resource.title, resource.id),
+          category: resource.category,
+          tags: resource.tags,
         }}
       />
 
@@ -161,7 +135,7 @@ export default async function ResourcePage({ params }: ResourcePageProps) {
             {/* 高斯模糊背景层 */}
             <div className="absolute inset-0">
               <UnifiedImage
-                src={coverSrc(resource.image, resource.id, resource.lastEditedTime)}
+                src={cover}
                 alt=""
                 className="w-full h-full object-cover"
                 style={{ filter: 'blur(10px)' }}
@@ -336,15 +310,15 @@ export default async function ResourcePage({ params }: ResourcePageProps) {
                 [&_ul]:my-6
                 [&_ol]:my-6
               "
-              dangerouslySetInnerHTML={{
-                __html: htmlContent || `
-                  <div class="text-center py-16 text-muted-foreground">
-                    <p class="text-xl mb-3 font-medium">📝 暂无内容</p>
-                    <p class="text-base">${resource.description || '该资源还没有添加内容'}</p>
-                  </div>
-                `
-              }}
-            />
+              dangerouslySetInnerHTML={htmlContent ? { __html: htmlContent } : undefined}
+            >
+              {htmlContent ? null : (
+                <div className="text-center py-16 text-muted-foreground">
+                  <p className="text-xl mb-3 font-medium">📝 暂无内容</p>
+                  <p className="text-base">{resource.description || '该资源还没有添加内容'}</p>
+                </div>
+              )}
+            </div>
 
             {/* 底部操作栏 */}
             <div className="mt-12 pt-8">
@@ -361,7 +335,7 @@ export default async function ResourcePage({ params }: ResourcePageProps) {
                   <Link
                     key={relatedResource.id}
                     href={generateResourceUrl(relatedResource.title, relatedResource.id)}
-                    prefetch={true}
+                    prefetch={false}
                   >
                     <Card className="bg-card border border-border card-hover transition-all duration-200 cursor-pointer overflow-hidden group rounded-xl h-full">
                       {relatedResource.image && (

@@ -1,9 +1,21 @@
 import { NextResponse } from 'next/server'
 import { getDatabase } from '@/lib/notion'
 
+interface DiagnosticArticle {
+  id: string
+  title: string
+  image: string | null
+  category: string
+  tags: string[]
+}
+
 export async function GET() {
+  if (process.env.NODE_ENV !== 'development') {
+    return new NextResponse(null, { status: 404 })
+  }
+
   try {
-    const articles = await getDatabase()
+    const articles: DiagnosticArticle[] = await getDatabase()
     
     // 分析图片数据
     const imageAnalysis = articles.map(article => ({
@@ -31,6 +43,7 @@ export async function GET() {
     })
   } catch (error) {
     console.error('Debug images error:', error)
-    return NextResponse.json({ error: error.message }, { status: 500 })
+    const message = error instanceof Error ? error.message : String(error)
+    return NextResponse.json({ error: message }, { status: 500 })
   }
 }

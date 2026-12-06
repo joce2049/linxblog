@@ -13,25 +13,18 @@ import Pagination from "@/components/Pagination"
 import ClearFiltersButton from "@/components/ClearFiltersButton"
 import DownloadButton from "@/components/DownloadButton"
 import ArticleCardSkeleton from "@/components/ArticleCardSkeleton"
-import { generateArticleUrl } from "@/lib/utils"
+import { firstSearchParam, generateArticleUrl } from "@/lib/utils"
 import { siteConfig } from "@/config/site"
 import Link from "next/link"
 import UnifiedImage from "@/components/UnifiedImage"
 import { coverSrc } from "@/lib/media-url"
-import nextDynamic from 'next/dynamic'
-
-const ArticleStatsDisplay = nextDynamic(() => import('@/components/ArticleStatsDisplay'), { ssr: false })
+import { ArticleStatsDisplay } from '@/components/LazyArticleStats'
 
 // 启用 ISR，每 5 分钟重新验证
 export const revalidate = 300
 
 interface ArticlesPageProps {
-  searchParams: {
-    page?: string
-    category?: string
-    tag?: string
-    sort?: string
-  }
+  searchParams: Promise<Record<string, string | string[] | undefined>>
 }
 
 interface Article {
@@ -53,16 +46,17 @@ interface Article {
 }
 
 export default async function ArticlesPage({ searchParams }: ArticlesPageProps) {
-  const page = parseInt(searchParams.page || '1')
-  const category = searchParams.category
-  const tag = searchParams.tag
-  const sort = searchParams.sort || 'newest'
+  const query = await searchParams
+  const page = parseInt(firstSearchParam(query.page) || '1')
+  const category = firstSearchParam(query.category)
+  const tag = firstSearchParam(query.tag)
+  const sort = firstSearchParam(query.sort) || 'newest'
 
   const articles = await getDatabase() as Article[]
   const categories = await getCategories()
 
   // 筛选文章
-  let filteredArticles = articles
+  let filteredArticles = [...articles]
 
   if (category) {
     filteredArticles = filteredArticles.filter((article: Article) => article.category === category)
@@ -151,7 +145,7 @@ export default async function ArticlesPage({ searchParams }: ArticlesPageProps) 
           <div className={`grid gap-6 ${siteConfig.pages.articles.grid.columns}`}>
             {currentArticles.length > 0 ? (
               currentArticles.map((article: Article) => (
-                <Link key={article.id} href={generateArticleUrl(article.title, article.id)} prefetch={true}>
+                <Link key={article.id} href={generateArticleUrl(article.title, article.id)} prefetch={false}>
                   <Card className="bg-card border border-border card-hover flex flex-col gap-0 py-0 px-0 cursor-pointer overflow-hidden group rounded-xl">
                     <div className="relative overflow-hidden">
                       {article.image && (

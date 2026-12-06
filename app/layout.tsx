@@ -25,6 +25,7 @@ const jetbrainsMono = JetBrains_Mono({
 
 
 export const metadata: Metadata = {
+  metadataBase: new URL(siteConfig.url),
   title: {
     default: siteConfig.seo.metadata.title,
     template: siteConfig.seo.metadata.titleTemplate
@@ -52,14 +53,7 @@ export const metadata: Metadata = {
     siteName: siteConfig.seo.metadata.siteName,
     title: siteConfig.seo.metadata.title,
     description: siteConfig.seo.metadata.description,
-    images: [
-      {
-        url: siteConfig.seo.metadata.ogImage.url,
-        width: siteConfig.seo.metadata.ogImage.width,
-        height: siteConfig.seo.metadata.ogImage.height,
-        alt: siteConfig.seo.metadata.ogImage.alt,
-      },
-    ],
+    images: [siteConfig.seo.metadata.ogImage],
   },
   twitter: {
     card: 'summary_large_image',

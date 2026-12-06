@@ -8,25 +8,18 @@ import SortSelector from "@/components/SortSelector"
 import ResourceCategoryFilter from "@/components/ResourceCategoryFilter"
 import Pagination from "@/components/Pagination"
 import ClearFiltersButton from "@/components/ClearFiltersButton"
-import { generateResourceUrl } from "@/lib/utils"
+import { firstSearchParam, generateResourceUrl } from "@/lib/utils"
 import { siteConfig } from "@/config/site"
 import Link from "next/link"
 import UnifiedImage from "@/components/UnifiedImage"
 import { coverSrc } from "@/lib/media-url"
-import nextDynamic from 'next/dynamic'
-
-const ArticleStatsDisplay = nextDynamic(() => import('@/components/ArticleStatsDisplay'), { ssr: false })
+import { ArticleStatsDisplay } from '@/components/LazyArticleStats'
 
 // 启用 ISR，每 5 分钟重新验证
 export const revalidate = 300
 
 interface ResourcesPageProps {
-  searchParams: {
-    page?: string
-    category?: string
-    tag?: string
-    sort?: string
-  }
+  searchParams: Promise<Record<string, string | string[] | undefined>>
 }
 
 interface Resource {
@@ -49,10 +42,11 @@ interface Resource {
 }
 
 export default async function ResourcesPage({ searchParams }: ResourcesPageProps) {
-  const page = parseInt(searchParams.page || '1')
-  const category = searchParams.category
-  const tag = searchParams.tag
-  const sort = searchParams.sort || 'newest'
+  const query = await searchParams
+  const page = parseInt(firstSearchParam(query.page) || '1')
+  const category = firstSearchParam(query.category)
+  const tag = firstSearchParam(query.tag)
+  const sort = firstSearchParam(query.sort) || 'newest'
 
   const resources = await getResourcesDatabase() as Resource[]
 
@@ -64,7 +58,7 @@ export default async function ResourcesPage({ searchParams }: ResourcesPageProps
   const categories = Array.from(categorySet).map(name => ({ name, color: 'default' }))
 
   // 筛选资源
-  let filteredResources = resources
+  let filteredResources = [...resources]
 
   if (category) {
     filteredResources = filteredResources.filter((r: Resource) => r.category === category)
@@ -153,7 +147,7 @@ export default async function ResourcesPage({ searchParams }: ResourcesPageProps
           <div className={`grid gap-6 ${siteConfig.pages.resources.grid.columns}`}>
             {currentResources.length > 0 ? (
               currentResources.map((resource: Resource) => (
-                <Link key={resource.id} href={generateResourceUrl(resource.title, resource.id)} prefetch={true}>
+                <Link key={resource.id} href={generateResourceUrl(resource.title, resource.id)} prefetch={false}>
                   <Card className="bg-card border border-border card-hover flex flex-col gap-0 py-0 px-0 cursor-pointer overflow-hidden group rounded-xl">
                     <div className="relative overflow-hidden">
                       {resource.image && (

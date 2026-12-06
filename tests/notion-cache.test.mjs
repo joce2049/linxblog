@@ -136,6 +136,36 @@ test('同一缓存键的并发请求只执行一次加载器', async () => {
   assert.deepEqual(await second, [{ id: '1' }])
 })
 
+test('列表和详情共用加载器，但详情请求不会收到列表的模拟数据', async () => {
+  const coordinator = createCacheCoordinator({ logger: silentLogger })
+  const error = new Error('Notion unavailable')
+  let loadCount = 0
+  const load = async () => {
+    loadCount += 1
+    throw error
+  }
+  const fallback = [{ id: 'mock' }]
+
+  const list = coordinator.read({ key: 'main', load, fallback: () => fallback })
+  const detail = coordinator.read({ key: 'main', load })
+
+  await assert.rejects(detail, error)
+  assert.deepEqual(await list, fallback)
+  assert.equal(loadCount, 1)
+})
+
+test('Notion 成功返回空库后不会继续提供已删除的资源', async () => {
+  const coordinator = createCacheCoordinator({ logger: silentLogger })
+  const read = (data) => coordinator.read({
+    key: 'resources',
+    load: async () => ({ data, fetchedAt: Date.now() }),
+  })
+
+  await read([{ id: 'deleted' }])
+  assert.deepEqual(await read([]), [])
+  assert.deepEqual(coordinator.peek('resources')?.data, [])
+})
+
 test('加载失败时返回 50 分钟内的 last-known-good', async () => {
   let now = 1_000
   const coordinator = createCacheCoordinator({

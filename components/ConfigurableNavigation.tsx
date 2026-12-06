@@ -21,8 +21,6 @@ import { siteConfig } from '@/config/site'
 import type { NavItem } from '@/config/site'
 import ThemeToggle from '@/components/ThemeToggle'
 
-interface NavigationItem extends NavItem {}
-
 interface ConfigurableNavigationProps {
   categories: Array<{ name: string; color?: string }>
 }
@@ -34,8 +32,8 @@ export default function ConfigurableNavigation({ categories }: ConfigurableNavig
   const [searchQuery, setSearchQuery] = useState('')
 
   // 从配置文件获取导航配置
-  const navigationItems: NavigationItem[] = siteConfig.navigation.main.map(item => {
-    const baseItem: NavigationItem = {
+  const navigationItems = siteConfig.navigation.main.map((item: NavItem): NavItem => {
+    const baseItem: NavItem = {
       name: item.name,
       href: item.href,
       icon: item.icon,
@@ -90,17 +88,17 @@ export default function ConfigurableNavigation({ categories }: ConfigurableNavig
     return iconMap[iconName] || FileText
   }
 
-  const renderNavigationItem = (item: NavigationItem, isMobile = false) => {
+  const renderNavigationItem = (item: NavItem, isMobile = false) => {
     if (!item.visible) return null
 
     const IconComponent = getIcon(item.icon)
     const hasChildren = Array.isArray(item.children) && item.children.length > 0
     const isExpanded = expandedItems.includes(item.name)
 
-    const children = hasChildren ? item.children as NavigationItem[] : []
+    const children = Array.isArray(item.children) ? item.children : []
 
     // 渲染子菜单项的函数
-    const renderChildItem = (child: NavigationItem, isMobileChild: boolean = false) => {
+    const renderChildItem = (child: NavItem, isMobileChild: boolean = false) => {
       const ChildIconComponent = getIcon(child.icon)
       const className = `flex items-center space-x-2 px-4 py-2 text-sm transition-colors ${
         isMobileChild

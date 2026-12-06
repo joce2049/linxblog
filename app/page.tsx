@@ -7,41 +7,24 @@ import HeroAnnouncement from "@/components/HeroAnnouncement"
 import HomePagination from "@/components/HomePagination"
 import HomeCategoryFilter from "@/components/HomeCategoryFilter"
 import ArticleCardSkeleton from "@/components/ArticleCardSkeleton"
-import { generateArticleUrl } from "@/lib/utils"
+import { firstSearchParam, generateArticleUrl } from "@/lib/utils"
 import { siteConfig } from "@/config/site"
 import Link from "next/link"
 import UnifiedImage from "@/components/UnifiedImage"
 import { coverSrc } from "@/lib/media-url"
-import nextDynamic from 'next/dynamic'
-
-// 动态导入非关键组件，减少首屏加载时间
-const ArticleStatsDisplay = nextDynamic(
-  () => import('@/components/ArticleStatsDisplay'),
-  {
-    ssr: false,
-    loading: () => (
-      <div className="flex items-center gap-4 text-sm text-muted-foreground">
-        <div className="h-4 w-12 bg-muted animate-pulse rounded" />
-        <div className="h-4 w-12 bg-muted animate-pulse rounded" />
-        <div className="h-4 w-12 bg-muted animate-pulse rounded" />
-      </div>
-    )
-  }
-)
+import { ArticleStatsDisplayWithSkeleton } from '@/components/LazyArticleStats'
 
 // 启用 ISR，每 5 分钟重新验证
 export const revalidate = 300
 
 interface HomePageProps {
-  searchParams: {
-    page?: string
-    category?: string
-  }
+  searchParams: Promise<Record<string, string | string[] | undefined>>
 }
 
 export default async function HomePage({ searchParams }: HomePageProps) {
-  const currentPage = parseInt(searchParams.page || '1')
-  const currentCategory = searchParams.category
+  const query = await searchParams
+  const currentPage = parseInt(firstSearchParam(query.page) || '1')
+  const currentCategory = firstSearchParam(query.category)
 
   // 获取文章和分类数据
   const articles = await getDatabase()
@@ -110,7 +93,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
         <div className={`grid gap-6 ${siteConfig.pages.home.grid.columns}`}>
           {currentArticles.length > 0 ? (
             currentArticles.map((article: any) => (
-              <Link key={article.id} href={generateArticleUrl(article.title, article.id)} prefetch={true}>
+              <Link key={article.id} href={generateArticleUrl(article.title, article.id)} prefetch={false}>
                 <Card className="bg-card border border-border flex flex-col gap-0 py-0 px-0 card-hover cursor-pointer overflow-hidden group rounded-xl">
                   <div className="relative overflow-hidden">
                     {article.image && (
@@ -143,7 +126,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
                         ))}
                       </div>
 
-                      <ArticleStatsDisplay
+                      <ArticleStatsDisplayWithSkeleton
                         articleId={article.id}
                         initialViews={0}
                         initialLikes={0}
