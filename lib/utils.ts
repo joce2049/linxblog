@@ -51,27 +51,41 @@ export function generateResourceUrl(title: string, id: string): string {
 }
 
 /**
- * 匹配 Next.js 已解码的路径参数，并兼容 UUID 和旧标题链接。
+ * 兼容已解码和仍带百分号编码的路径参数，以及 UUID 和旧标题链接。
  */
 export function findContentBySlug<T extends { id: string; title: string }>(
   entries: readonly T[],
   slug: string,
   prefix: ContentSlugPrefix,
 ): T | undefined {
-  if (/^([a-f0-9]{32}|[a-f0-9-]{36})$/i.test(slug)) {
-    const compactSlug = slug.replace(/-/g, '').toLowerCase()
+  let decodedSlug = slug
+  // 路由转发可能保留多一层编码，最多解码两次。
+  for (let depth = 0; depth < 2 && decodedSlug.includes('%'); depth++) {
+    const literalTitleMatch = entries.find(({ title }) => title === decodedSlug)
+    if (literalTitleMatch) return literalTitleMatch
+
+    try {
+      decodedSlug = decodeURIComponent(decodedSlug)
+    } catch {
+      // 已解码的旧标题也可能包含字面百分号。
+      break
+    }
+  }
+
+  if (/^([a-f0-9]{32}|[a-f0-9-]{36})$/i.test(decodedSlug)) {
+    const compactSlug = decodedSlug.replace(/-/g, '').toLowerCase()
     const idMatch = entries.find(({ id }) => id.replace(/-/g, '').toLowerCase() === compactSlug)
     if (idMatch) return idMatch
   }
 
-  const generatedMatch = entries.find(({ id, title }) => getContentSlug(title, id, prefix) === slug)
+  const generatedMatch = entries.find(({ id, title }) => getContentSlug(title, id, prefix) === decodedSlug)
   if (generatedMatch) return generatedMatch
 
-  const exactTitleMatch = entries.find(({ title }) => title === slug)
+  const exactTitleMatch = entries.find(({ title }) => title === decodedSlug)
   if (exactTitleMatch) return exactTitleMatch
 
   const normalizeTitle = (value: string) => value.replace(/[^a-z0-9\u4e00-\u9fa5]/gi, '').toLowerCase()
-  const cleanSlug = normalizeTitle(slug)
+  const cleanSlug = normalizeTitle(decodedSlug)
   return entries.find(({ title }) => normalizeTitle(title) === cleanSlug)
 }
 
